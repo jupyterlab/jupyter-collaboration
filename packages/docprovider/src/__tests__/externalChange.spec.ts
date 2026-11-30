@@ -7,7 +7,12 @@ import { Widget } from '@lumino/widgets';
 import { YFile } from '@jupyter/ydoc';
 import { PromiseDelegate } from '@lumino/coreutils';
 import { nullTranslator } from '@jupyterlab/translation';
-import { acceptDialog, sleep, waitForDialog } from '@jupyterlab/testutils';
+import {
+  acceptDialog,
+  dismissDialog,
+  sleep,
+  waitForDialog
+} from '@jupyterlab/testutils';
 import {
   ExternalChangeHandler,
   ExternalChangeNoticePresenter
@@ -186,6 +191,37 @@ describe('ExternalChangeHandler without a document transport', () => {
     ).toContain('deleted');
     handler.dispose();
   });
+
+  it.each([false, true])(
+    'hides choices during automatic reload (load failed: %s)',
+    async failed => {
+      const { handler, onSwitchDocument } = setup(Promise.resolve(), {
+        autoReload: () => true
+      });
+      const reload = new PromiseDelegate<void>();
+      onSwitchDocument.mockReturnValueOnce(reload.promise);
+      const notice = '.jp-CollaborationExternalChangeNotice';
+      handler.updateStatus({ originalPath: 'Untitled.ipynb' });
+      await sleep(20);
+      expect(onSwitchDocument).toHaveBeenCalledTimes(1);
+      expect(document.querySelector(notice)).toBeNull();
+
+      if (failed) {
+        reload.reject(new Error('Could not load file'));
+        await waitForDialog();
+        await dismissDialog();
+        await sleep(20);
+        expect(document.querySelector(notice)?.textContent).toContain(
+          'Load from disk'
+        );
+      } else {
+        reload.resolve();
+        await sleep(20);
+        expect(document.querySelector(notice)).toBeNull();
+      }
+      handler.dispose();
+    }
+  );
 
   it('offers an explicit overwrite when saving and does not perform a second save', async () => {
     const { handler, actions, onSwitchDocument } = setup();
