@@ -1,14 +1,20 @@
-name: Binder Badge
+name: Binder Link
 on:
-  pull_request_target:
-    types: [opened]
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
 
 jobs:
   binder:
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
     steps:
-      - uses: jupyterlab/maintainer-tools/.github/actions/binder-link@v1
-        with:
-          github_token: ${{ secrets.github_token }}
+      - name: Publish Binder link
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          URL_PATH: lab
+        run: |
+          url="https://mybinder.org/v2/gh/${HEAD_REPO}/${HEAD_SHA}?urlpath=${URL_PATH}"
+          echo "::notice title=Launch this PR on Binder::${url}"
+          echo "[![Binder](https://mybinder.org/badge_logo.svg)](${url}) Launch ${HEAD_REPO}@${HEAD_SHA::7} on Binder" >> "$GITHUB_STEP_SUMMARY"
