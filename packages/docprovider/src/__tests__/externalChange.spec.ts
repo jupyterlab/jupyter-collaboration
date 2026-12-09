@@ -80,7 +80,7 @@ describe('ExternalChangeHandler without a document transport', () => {
     handler.dispose();
   });
 
-  it.each([undefined, 'deleted'] as const)(
+  it.each([undefined, 'deleted', 'session-expired'] as const)(
     'saves the selected copy for status %s',
     async reason => {
       const { handler, actions, onSwitchDocument, get } = setup();
@@ -109,6 +109,32 @@ describe('ExternalChangeHandler without a document transport', () => {
       handler.dispose();
     }
   );
+
+  it('offers recovery actions when the collaboration session expires', async () => {
+    const autoReload = jest.fn().mockReturnValue(true);
+    const { handler, onSwitchDocument } = setup(Promise.resolve(), {
+      autoReload
+    });
+    handler.updateStatus({
+      originalPath: 'Untitled.ipynb',
+      reason: 'session-expired'
+    });
+    await sleep(20);
+    const notice = document.querySelector(
+      '.jp-CollaborationExternalChangeNotice'
+    )!;
+    expect(notice.textContent).toContain('expired');
+    expect(
+      Array.from(
+        notice.querySelectorAll('button'),
+        button => button.textContent
+      )
+    ).toEqual(['Load from disk', 'Save As…', 'Close tab']);
+    expect(autoReload).not.toHaveBeenCalled();
+    click('Load from disk');
+    expect(onSwitchDocument).toHaveBeenCalledWith('Untitled.ipynb');
+    handler.dispose();
+  });
 
   it('blocks saving while status is unresolved and closes the dialog on disposal', async () => {
     const { handler, actions } = setup();
@@ -304,7 +330,7 @@ describe('ExternalChangeHandler without a document transport', () => {
     handler.dispose();
   });
 
-  it.each([undefined, 'deleted'] as const)(
+  it.each([undefined, 'deleted', 'session-expired'] as const)(
     'hides diff when unavailable for %s',
     async reason => {
       const { handler } = setup(Promise.resolve(), {
