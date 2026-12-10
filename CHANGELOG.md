@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## 5.1.0alpha3
+
+([Full Changelog](https://github.com/jupyterlab/jupyter-collaboration/compare/@jupyter/collaboration-extension@5.1.0-alpha.2...28691e9bffefc3383377c1faf3b2c0668ce4a9be))
+
+### Enhancements made
+
+- Offer recovery actions for expired collaboration sessions [#645](https://github.com/jupyterlab/jupyter-collaboration/pull/645) ([@davidbrochart](https://github.com/davidbrochart))
+
+### Maintenance and upkeep improvements
+
+- Fix Galata user fixtures for JupyterLab 4.7 [#647](https://github.com/jupyterlab/jupyter-collaboration/pull/647) ([@davidbrochart](https://github.com/davidbrochart))
+- Make license header workflow a read-only check [#641](https://github.com/jupyterlab/jupyter-collaboration/pull/641) ([@jasongrout](https://github.com/jasongrout), [@davidbrochart](https://github.com/davidbrochart))
+- fix: preserve package manifest newline when bumping versions [#640](https://github.com/jupyterlab/jupyter-collaboration/pull/640) ([@davidbrochart](https://github.com/davidbrochart))
+
+### Contributors to this release
+
+The following people contributed discussions, new ideas, code and documentation contributions, and review.
+See [our definition of contributors](https://github-activity.readthedocs.io/en/latest/use/#how-does-this-tool-define-contributions-in-the-reports).
+
+([GitHub contributors page for this release](https://github.com/jupyterlab/jupyter-collaboration/graphs/contributors?from=2026-11-16&to=2026-12-10&type=c))
+
+@davidbrochart ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-collaboration+involves%3Adavidbrochart+updated%3A2026-11-16..2026-12-10&type=Issues)) | @jasongrout ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-collaboration+involves%3Ajasongrout+updated%3A2026-11-16..2026-12-10&type=Issues))
+
+<!-- <END NEW CHANGELOG ENTRY> -->
+
 ## 5.1.0alpha2
 
 ([Full Changelog](https://github.com/jupyterlab/jupyter-collaboration/compare/@jupyter/collaboration-extension@5.1.0-alpha.1...30fcfbae4bbd316cd77b0f088550dec33431cd3d))
@@ -20,8 +45,6 @@ See [our definition of contributors](https://github-activity.readthedocs.io/en/l
 ([GitHub contributors page for this release](https://github.com/jupyterlab/jupyter-collaboration/graphs/contributors?from=2026-11-04&to=2026-11-16&type=c))
 
 @davidbrochart ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-collaboration+involves%3Adavidbrochart+updated%3A2026-11-04..2026-11-16&type=Issues)) | @trungleduc ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-collaboration+involves%3Atrungleduc+updated%3A2026-11-04..2026-11-16&type=Issues))
-
-<!-- <END NEW CHANGELOG ENTRY> -->
 
 ## 5.1.0alpha1
 

@@ -18,7 +18,8 @@ test.describe('Collaborator flag', () => {
 
   test.beforeEach(
     async ({ baseURL, browser, tmpPath, waitForApplication }) => {
-      const user: Partial<User.IUser> = {
+      const user: User.IUser = {
+        permissions: {},
         identity: {
           username: 'jovyan_2',
           name: 'jovyan_2',
@@ -79,6 +80,9 @@ test.describe('Collaborator flag', () => {
 
     const pill = page.locator('.jp-remote-userFlag:not(.jp-mod-idle)');
     await expect(pill).toBeVisible();
+    await expect(pill.locator('.jp-remote-userFlag-name')).toHaveText(
+      'jovyan_2'
+    );
 
     expect(
       await pill.screenshot({ animations: 'disabled' })
