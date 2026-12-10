@@ -23,7 +23,8 @@ test.describe('File Editing', () => {
       waitForApplication
     }) => {
       // Create a new client
-      const user: Partial<User.IUser> = {
+      const user: User.IUser = {
+        permissions: {},
         identity: {
           username: 'jovyan_2',
           name: 'jovyan_2',

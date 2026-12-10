@@ -65,7 +65,8 @@ test.describe('Initialization', () => {
       );
 
       // Create a new client
-      const user: Partial<User.IUser> = {
+      const user: User.IUser = {
+        permissions: {},
         identity: {
           username: 'jovyan_2',
           name: 'jovyan_2',
@@ -220,7 +221,8 @@ test.describe('Ten clients', () => {
 
       for (let i = 0; i < numClients; i++) {
         // Create a new client
-        const user: Partial<User.IUser> = {
+        const user: User.IUser = {
+          permissions: {},
           identity: {
             username: 'jovyan_' + i,
             name: 'jovyan_' + i,

@@ -82,7 +82,8 @@ test.describe('One client', () => {
 
   test.beforeEach(
     async ({ baseURL, browser, page, tmpPath, waitForApplication }) => {
-      const user2: Partial<User.IUser> = {
+      const user2: User.IUser = {
+        permissions: {},
         identity: {
           username: 'jovyan_2',
           name: 'jovyan_2',
@@ -115,7 +116,8 @@ test.describe('One client', () => {
     await page.close();
   });
 
-  test('collaborators list should be updated', async ({ page, browser }) => {
+  test('collaborators list should be updated', async ({ page }) => {
+    test.setTimeout(90_000);
     const panel = await openPanel(page);
 
     // Expect the collaborators list to contain 1 element.
@@ -125,7 +127,10 @@ test.describe('One client', () => {
     await guestPage.click('.lm-MenuBar-itemLabel:text("File")');
     await guestPage.click('.lm-Menu-itemLabel:text("Log Out")');
     await guestPage.close();
-    await expect(panel.locator('collaboratorsList .jp-Collaborator')).toHaveCount(0);
+    // A disconnected client's awareness state expires after 30 seconds.
+    await expect(
+      panel.locator('.jp-CollaboratorsList .jp-Collaborator')
+    ).toHaveCount(0, { timeout: 45_000 });
   });
 
   test('clicking on collaborator without document should do nothing', async ({ page, browser }) => {
@@ -216,7 +221,8 @@ test.describe('Three clients', () => {
     async ({ baseURL, browser, page, tmpPath, waitForApplication }) => {
       for (let i = 0; i < numClients; i++) {
         // Create a new client
-        const user: Partial<User.IUser> = {
+        const user: User.IUser = {
+          permissions: {},
           identity: {
             username: 'jovyan_' + i,
             name: 'jovyan_' + i,
