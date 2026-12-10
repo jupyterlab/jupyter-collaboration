@@ -19,10 +19,10 @@ import { ISignal } from '@lumino/signaling';
 
 import '../style/outofband.css';
 
-/** Server-owned status of a document whose backing file changed externally. */
+/** Status of a document that needs to be reopened or saved to another path. */
 export interface IExternalChangeStatus {
   originalPath: string;
-  reason?: 'deleted';
+  reason?: 'deleted' | 'session-expired';
 }
 
 /** Server operations needed to resolve an external change, regardless of transport. */
@@ -97,7 +97,10 @@ export class ExternalChangeHandler implements IDisposable {
       this._busy = true;
       try {
         const buttons = [Dialog.cancelButton()];
-        if (this._options.actions.overwrite) {
+        if (
+          this._externalChange.reason !== 'session-expired' &&
+          this._options.actions.overwrite
+        ) {
           buttons.push(
             Dialog.warnButton({
               label: this._options.translator.__('Save to original file'),
@@ -113,9 +116,14 @@ export class ExternalChangeHandler implements IDisposable {
         );
         const dialog = new Dialog({
           title: this._options.translator.__('Save current content'),
-          body: this._options.translator.__(
-            'The file changed on disk. Saving to the original file will replace its disk content.'
-          ),
+          body:
+            this._externalChange.reason === 'session-expired'
+              ? this._options.translator.__(
+                  'The collaboration session expired. Save a copy to keep your current content.'
+                )
+              : this._options.translator.__(
+                  'The file changed on disk. Saving to the original file will replace its disk content.'
+                ),
           buttons
         });
         this._externalChangeDialog = dialog;
@@ -181,6 +189,11 @@ export class ExternalChangeHandler implements IDisposable {
             'The file "%1" was deleted from disk.',
             change.originalPath
           )
+        : change.reason === 'session-expired'
+        ? this._options.translator.__(
+            'The collaboration session for "%1" expired.',
+            change.originalPath
+          )
         : this._options.translator.__(
             'The file "%1" changed on disk.',
             change.originalPath
@@ -198,13 +211,16 @@ export class ExternalChangeHandler implements IDisposable {
       };
       notice.node.appendChild(button);
     };
-    if (!change.reason) {
+    if (change.reason !== 'deleted') {
       add(this._options.translator.__('Load from disk'), 'load');
-      if (this._options.onShowDiff) {
-        add(this._options.translator.__('Show diff'), 'show-diff');
-      }
     }
-    if (this._options.actions.overwrite) {
+    if (!change.reason && this._options.onShowDiff) {
+      add(this._options.translator.__('Show diff'), 'show-diff');
+    }
+    if (
+      change.reason !== 'session-expired' &&
+      this._options.actions.overwrite
+    ) {
       add(this._options.translator.__('Save to original file'), 'overwrite');
     }
     add(this._options.translator.__('Save As…'), 'save-as');
@@ -253,6 +269,9 @@ export class ExternalChangeHandler implements IDisposable {
       // Other views can still share this unresolved document context.
       return;
     } else if (action === 'overwrite') {
+      if (change.reason === 'session-expired') {
+        return;
+      }
       if (change.reason === 'deleted') {
         let restored = true;
         try {
