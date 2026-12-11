@@ -460,24 +460,29 @@ class YDocWebSocketHandler(WebSocketHandler, JupyterHandler):
 
         await asyncio.sleep(self._cleanup_delay)
 
-        async with self._room_lock(self._room_id):
-            # Remove the room from the websocket server
-            self.log.info("Deleting Y document from memory: %s", self._room_id)
-            await self._websocket_server.delete_room(room=self.room)
+        while True:
+            await self.room.execution_idle.wait()
+            async with self._room_lock(self._room_id):
+                if self.room.pending_execution_batches:
+                    continue
+                # Remove the room from the websocket server
+                self.log.info("Deleting Y document from memory: %s", self._room_id)
+                await self._websocket_server.delete_room(room=self.room)
 
-            # Clean room
-            del self.room
-            self.log.info("Room %s deleted", self._room_id)
-            self._emit(LogLevel.INFO, "clean", "Room deleted.")
+                # Clean room
+                del self.room
+                self.log.info("Room %s deleted", self._room_id)
+                self._emit(LogLevel.INFO, "clean", "Room deleted.")
 
-            # Clean the file loader if there are not rooms using it
-            _, _, file_id = decode_file_path(self._room_id)
-            file = self._file_loaders[file_id]
-            if file.number_of_subscriptions == 0:
-                self.log.info("Deleting file %s", file.path)
-                await self._file_loaders.remove(file_id)
-                self._emit(LogLevel.INFO, "clean", "Loader deleted.")
-            del self._room_locks[self._room_id]
+                # Clean the file loader if there are not rooms using it
+                _, _, file_id = decode_file_path(self._room_id)
+                file = self._file_loaders[file_id]
+                if file.number_of_subscriptions == 0:
+                    self.log.info("Deleting file %s", file.path)
+                    await self._file_loaders.remove(file_id)
+                    self._emit(LogLevel.INFO, "clean", "Loader deleted.")
+                del self._room_locks[self._room_id]
+                return
 
     def _on_global_awareness_event(self, topic: str, changes: tuple[dict[str, Any], Any]) -> None:
         """
@@ -690,7 +695,7 @@ class UndoRedoHandler(APIHandler):
                     )
 
         except Exception as e:
-            self.log.error(f"Error during undo/redo/restore operation in room {room_id}: {str(e)}")
+            self.log.error(f"Error during undo/redo/restore operation in room {room_id}: {e!s}")
 
     async def _perform_undo_or_redo(
         self, undo_manager: UndoManager, action: str, steps: int

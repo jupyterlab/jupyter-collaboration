@@ -14,6 +14,7 @@ from pycrdt import Doc
 from pycrdt.store import BaseYStore
 from traitlets import Bool, Enum, Float, Type, Unicode
 
+from .execution_api import ExecutionHandler, ExecutionService
 from .handlers import (
     DocForkHandler,
     DocSessionHandler,
@@ -120,6 +121,10 @@ class YDocExtension(ExtensionApp):
         model.""",
     )
 
+    execution_sequence_timeout = Float(
+        10.0, min=0.0, config=True, help="Seconds to wait for a missing execution sequence."
+    )
+
     session_store_path = Unicode(
         None,
         allow_none=True,
@@ -182,6 +187,16 @@ class YDocExtension(ExtensionApp):
             self.file_poll_interval,
             file_stop_poll_on_errors_after=self.file_stop_poll_on_errors_after,
         )
+
+        self.execution_service = ExecutionService(self)
+        if self.server_side_execution:
+            self.handlers.append(
+                (
+                    r"/api/kernels/([^/]+)/execute",
+                    ExecutionHandler,
+                    {"service": self.execution_service},
+                )
+            )
 
         self.handlers.extend(
             [
@@ -333,6 +348,7 @@ class YDocExtension(ExtensionApp):
         return None
 
     async def stop_extension(self):
+        await self.execution_service.stop()
         # Cancel tasks and clean up
         await asyncio.wait(
             [

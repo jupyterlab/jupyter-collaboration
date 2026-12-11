@@ -68,6 +68,10 @@ class DocumentRoom(YRoom):
         ):
             raise ValueError("notebook_output_delay_threshold_mb must be >=0 or None")
 
+        self.pending_execution_batches = 0
+        self.execution_idle = asyncio.Event()
+        self.execution_idle.set()
+        self.execution_closed = asyncio.Event()
         self._update_lock = asyncio.Lock()
         self._cleaner: asyncio.Task | None = None
         self._saving_document: asyncio.Task | None = None
@@ -296,6 +300,7 @@ class DocumentRoom(YRoom):
 
         Cancels the save task and unsubscribes from the file.
         """
+        self.execution_closed.set()
         try:
             await super().stop()
         except RuntimeError:

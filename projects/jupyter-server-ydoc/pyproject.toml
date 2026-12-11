@@ -28,6 +28,8 @@ authors = [
     { name = "Jupyter Development Team", email = "jupyter@googlegroups.com" },
 ]
 dependencies = [
+    "jupyter_client>=8",
+    "nbformat>=5",
     "jupyter_server>=2.19.0,<3.0.0",
     "jupyter_ydoc >=4.1.1,<5.0.0",
     "pycrdt>=0.14.10",

@@ -70,23 +70,18 @@ jupyter lab --SQLiteYStore.db_path=/path/to/ystore.db
 jupyter lab --YDocExtension.session_store_path=/path/to/sessions.json
 ```
 
-There is an experimental feature that is currently only supported by the
-[Jupyverse](https://github.com/jupyter-server/jupyverse) server
-(not yet with [jupyter-server](https://github.com/jupyter-server/jupyter_server),
-see the [issue #900](https://github.com/jupyter-server/jupyter_server/issues/900)):
-server-side execution. With this, running notebook code cells is not done in the frontend through
-the low-level kernel protocol over WebSocket API, but through a high-level REST API. Communication
-with the kernel is then delegated to the server, and cell outputs are populated in the notebook
-shared document. The frontend gets these outputs changes and shows them live. What this means is
-that the notebook state can be recovered even if the frontend disconnects, because cell outputs are
-not populated frontend-side but server-side.
+## Server-side notebook execution
 
-This feature is disabled by default, and can be enabled like so:
+By default, the browser sends execution requests over the kernel WebSocket.
+To let Jupyter Server run batches and publish outputs through the shared
+notebook, start JupyterLab with:
+
 ```bash
-pip install "jupyterlab>=4.2.0b0"
-pip install "jupyverse[jupyterlab, auth]>=0.4.2"
-jupyverse --set kernels.require_yjs=true --set jupyterlab.server_side_execution=true
+jupyter lab --YDocExtension.server_side_execution=True
 ```
+
+When running JupyterLab from a development checkout, also pass
+`--dev-mode --extensions-in-dev-mode` to load the collaboration frontend.
 
 ## Files changed on disk
 
