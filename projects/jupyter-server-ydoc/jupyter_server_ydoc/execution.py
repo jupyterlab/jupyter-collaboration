@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator, Callable
 from concurrent.futures import Future
 from contextlib import asynccontextmanager
 from functools import partial
+from typing import TYPE_CHECKING, Any
 
 from jupyter_client import AsyncKernelClient, AsyncKernelManager
 from jupyter_core.utils import ensure_async
+from jupyter_ydoc import YNotebook
 from nbformat.v4 import output_from_msg
 from pycrdt import Map, Text
 from tornado.web import HTTPError
 
 from .rooms import DocumentRoom
+
+if TYPE_CHECKING:
+    from jupyter_server.serverapp import ServerApp
 
 
 class NotebookExecution:
@@ -85,7 +91,8 @@ class NotebookExecution:
             try:
                 return await task
             except asyncio.CancelledError:
-                if asyncio.current_task().cancelling():
+                current = asyncio.current_task()
+                if current is not None and current.cancelling():
                     raise
                 if self._closed or self.room.execution_closed.is_set():
                     raise ConnectionError("The notebook detached during execution") from None
@@ -103,8 +110,8 @@ class NotebookExecution:
             self._update_cell(cell_id, self._start_cell)
             msg_id = client.execute(source, allow_stdin=False)
             async with asyncio.TaskGroup() as tasks:
-                tasks.create_task(self._read_outputs(msg_id, cell_id))
-                reply = await self._read_reply(msg_id)
+                tasks.create_task(self._read_outputs(client, msg_id, cell_id))
+                reply = await self._read_reply(client, msg_id)
             return reply
         finally:
             self._running_kernel_ready = None
@@ -112,7 +119,7 @@ class NotebookExecution:
                 self._update_cell(cell_id, partial(self._finish_cell, reply))
 
     @staticmethod
-    def _find_cell(notebook, cell_id: str):
+    def _find_cell(notebook: YNotebook, cell_id: str) -> Map | None:
         return next(
             (
                 cell
@@ -122,7 +129,7 @@ class NotebookExecution:
             None,
         )
 
-    def _update_cell(self, cell_id, mutate):
+    def _update_cell(self, cell_id: str, mutate: Callable[[Map], None]) -> None:
         notebook = self.room._document
         with self.room.ydoc.transaction():
             cell = self._find_cell(notebook, cell_id)
@@ -131,7 +138,7 @@ class NotebookExecution:
                 if not notebook.dirty:
                     notebook.dirty = True
 
-    def clear_batch(self, cell_ids: set[str]):
+    def clear_batch(self, cell_ids: set[str]) -> None:
         notebook = self.room._document
         with self.room.ydoc.transaction():
             for cell in notebook.ycells:
@@ -141,34 +148,34 @@ class NotebookExecution:
                         notebook.dirty = True
 
     @staticmethod
-    def _start_cell(cell):
+    def _start_cell(cell: Map) -> None:
         NotebookExecution._clear_cell(cell)
         cell["execution_state"] = "running"
 
     @staticmethod
-    def _clear_cell(cell):
+    def _clear_cell(cell: Map) -> None:
         cell["execution_count"] = None
         cell["outputs"].clear()
 
     @staticmethod
-    def _finish_cell(reply, cell):
+    def _finish_cell(reply: dict | None, cell: Map) -> None:
         cell["execution_state"] = "idle"
         if reply is not None:
             cell["execution_count"] = reply.get("execution_count")
 
-    async def _read_reply(self, msg_id: str) -> dict:
+    async def _read_reply(self, client: AsyncKernelClient, msg_id: str) -> dict:
         while True:
-            message = await self.client.get_shell_msg()
+            message = await client.get_shell_msg()
             if (
                 message["parent_header"].get("msg_id") == msg_id
                 and message["msg_type"] == "execute_reply"
             ):
                 return message["content"]
 
-    async def _read_outputs(self, msg_id: str, cell_id: str):
+    async def _read_outputs(self, client: AsyncKernelClient, msg_id: str, cell_id: str) -> None:
         clear_pending = False
         while True:
-            message = await self.client.get_iopub_msg()
+            message = await client.get_iopub_msg()
             if message["parent_header"].get("msg_id") != msg_id:
                 continue
             kind = message["msg_type"]
@@ -185,7 +192,7 @@ class NotebookExecution:
                 clear_pending = False
 
     @staticmethod
-    def _append_output(output, clear_pending, cell):
+    def _append_output(output: dict[str, Any], clear_pending: bool, cell: Map) -> None:
         outputs = cell["outputs"]
         if clear_pending:
             outputs.clear()
@@ -205,7 +212,9 @@ class NotebookExecution:
 
 
 @asynccontextmanager
-async def attach_execution(serverapp, room: DocumentRoom, path: str, kernel_id: str):
+async def attach_execution(
+    serverapp: ServerApp, room: DocumentRoom, path: str, kernel_id: str
+) -> AsyncIterator[NotebookExecution]:
     """Attach to the kernel in the notebook's current Jupyter Server session."""
     sessions = serverapp.session_manager
     kernels = serverapp.kernel_manager

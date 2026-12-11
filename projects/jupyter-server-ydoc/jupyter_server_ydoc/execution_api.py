@@ -45,7 +45,7 @@ class Sequence:
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     reset_reason: str | None = None
 
-    def reset(self, reason: str):
+    def reset(self, reason: str) -> None:
         if self.reset_reason is None:
             self.reset_reason = reason
             self.changed.set()
@@ -142,7 +142,7 @@ class ExecutionWorker:
             cells.append((cell_id, expected))
         return cells
 
-    async def run_batches(self, execution: NotebookExecution, kernel_lock: asyncio.Lock):
+    async def run_batches(self, execution: NotebookExecution, kernel_lock: asyncio.Lock) -> None:
         while True:
             batch = await self.batches.get()
             try:
@@ -159,7 +159,7 @@ class ExecutionWorker:
                 self.batch_finished(execution.room)
 
     @staticmethod
-    def batch_finished(room: DocumentRoom):
+    def batch_finished(room: DocumentRoom) -> None:
         room.pending_execution_batches -= 1
         if room.pending_execution_batches == 0:
             room.execution_idle.set()
@@ -183,7 +183,7 @@ class ExecutionService:
         self.tasks: set[asyncio.Task] = set()
         self.kernel_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
-    async def worker(self, kernel_id: str, room: DocumentRoom):
+    async def worker(self, kernel_id: str, room: DocumentRoom) -> ExecutionWorker:
         key = (kernel_id, room)
         worker = self.workers.get(key)
         if worker is None:
@@ -202,7 +202,7 @@ class ExecutionService:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _run_worker(self, key: tuple[str, DocumentRoom], worker: ExecutionWorker):
+    async def _run_worker(self, key: tuple[str, DocumentRoom], worker: ExecutionWorker) -> None:
         kernel_id, room = key
         try:
             async with attach_execution(
@@ -227,7 +227,9 @@ class ExecutionService:
             worker.reset()
 
     @staticmethod
-    async def _run_batches(worker, execution, kernel_lock):
+    async def _run_batches(
+        worker: ExecutionWorker, execution: NotebookExecution, kernel_lock: asyncio.Lock
+    ) -> None:
         try:
             await worker.run_batches(execution, kernel_lock)
         finally:
@@ -235,13 +237,13 @@ class ExecutionService:
 
 
 class ExecutionHandler(APIHandler):
-    def initialize(self, service: ExecutionService):
+    def initialize(self, service: ExecutionService) -> None:
         self.service = service
 
     @authenticated
-    @authorized(action="execute", resource="kernels")
-    @authorized(action="write", resource="contents")
-    async def post(self, kernel_id: str):
+    @authorized(action="execute", resource="kernels")  # type: ignore[misc]
+    @authorized(action="write", resource="contents")  # type: ignore[misc]
+    async def post(self, kernel_id: str) -> None:
         body = self.get_json_body()
         if not isinstance(body, dict):
             raise HTTPError(400, "Expected an execution request")
