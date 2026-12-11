@@ -15,7 +15,9 @@ module.exports = {
   testIgnore: '**/.ipynb_checkpoints/**',
   timeout: 120 * 1000,
   webServer: {
-    command: 'jlpm start:conflict',
+    command:
+      'jlpm start:conflict 2>&1 | tee "${COLLAB_CONFLICT_TEST_STATE_DIR:-/tmp}/jupyter_conflict_server.log"',
+    stdout: 'pipe',
     url: 'http://localhost:8888/lab',
     timeout: 120 * 1000,
     reuseExistingServer: !process.env.CI

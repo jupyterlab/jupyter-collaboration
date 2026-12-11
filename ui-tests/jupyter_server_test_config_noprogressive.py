@@ -13,6 +13,8 @@ opens the server to the world and provide access to JupyterLab
 JavaScript objects through the global window variable.
 """
 
+import os
+from pathlib import Path
 from typing import Any, cast
 
 from jupyterlab.galata import configure_jupyter_server
@@ -29,16 +31,10 @@ c.YDocExtension.document_cleanup_delay = 1
 # parent references trigger the conflict detection path.
 c.YDocExtension.document_load_progressively = False
 
-# Force-close dead WebSocket connections quickly.  Playwright's setOffline(true)
-# blocks network I/O without tearing down existing TCP connections, so pings are
-# needed to make the server detect the disconnection.  The conflict test goes
-# offline for 10 s; with interval=2 + timeout=5 the dead connection closes ≤7 s
-# after going offline, leaving enough margin before the test comes back online.
-c.ServerApp.websocket_ping_interval = 2  # seconds between pings
-c.ServerApp.websocket_ping_timeout = 5  # close connection if no pong within 5 s
+# Playwright takes the browser offline without immediately closing open sockets.
+c.ServerApp.websocket_ping_interval = 2
+c.ServerApp.websocket_ping_timeout = 2
 
-# Use SQLiteYStore with a predictable path so conflict tests can delete
-# the database during the offline period to force room recreation via
-# _apply_deterministic_source_content. This simulates the production scenario
-# where a room is evicted and the notebook structure changes on disk.
-c.SQLiteYStore.db_path = "/tmp/jupyter_ystore_ui_test.db"
+# Give the conflict suite its own store so it can remove the room history.
+state_dir = Path(os.environ.get("COLLAB_CONFLICT_TEST_STATE_DIR", "/tmp"))
+c.SQLiteYStore.db_path = str(state_dir / "jupyter_conflict_ystore.db")

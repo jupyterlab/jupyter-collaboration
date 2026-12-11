@@ -2,7 +2,8 @@
 // Distributed under the terms of the Modified BSD License.
 
 import { expect, galata, test } from '@jupyterlab/galata';
-import { unlink } from 'fs/promises';
+import { readFile, unlink } from 'fs/promises';
+import { join } from 'path';
 import type { Page, APIRequestContext } from '@playwright/test';
 
 const isConflictEnv = process.env.CONFLICT_FEATURE || "0";
@@ -103,19 +104,29 @@ async function triggerConflict(
   // Give y-websocket a moment to deliver the SYNC_UPDATE to the server.
   await page.waitForTimeout(500);
 
-  // 1. The browser goes offline.
+  const stateDir = process.env.COLLAB_CONFLICT_TEST_STATE_DIR ?? '/tmp';
+  const serverLog = join(stateDir, 'jupyter_conflict_server.log');
+  const logOffset = (await readFile(serverLog)).length;
+
+  // Taking the browser offline leaves the socket open until the server times out.
   await page.context().setOffline(true);
+  await expect
+    .poll(
+      async () => {
+        const log = await readFile(serverLog);
+        return log
+          .subarray(logOffset)
+          .toString('utf8')
+          .includes(`Deleting file ${notebookPath}\n`);
+      },
+      { timeout: 30000, message: `Wait for the room for ${notebookPath} to close` }
+    )
+    .toBe(true);
 
-  // 2. Wait for room eviction and WebSocket timeout detection.
-  await page.waitForTimeout(10000);
+  // Force the next room to rebuild its CRDT history from disk.
+  await unlink(join(stateDir, 'jupyter_conflict_ystore.db'));
 
-  // 3. Delete the ystore database to force Room R2 to rebuild from disk
-  //    via _apply_deterministic_source_content (client_id=0). Without this,
-  //    SQLiteYStore preserves R1's history and R2 uses aset(), keeping the
-  //    source Text at the original clock position → no conflict.
-  await unlink('/tmp/jupyter_ystore_ui_test.db');
-
-  // 4. Overwrite the notebook on disk to insert a NEW CELL at the beginning.
+  // Overwrite the notebook on disk to insert a NEW CELL at the beginning.
   //    The Jupyter server normalises cell dicts to nbformat order:
   //      {cell_type, execution_count, id, metadata, outputs, source}
   //    so source Text lands at Yjs clock +7 from the cell Map's position
@@ -137,7 +148,7 @@ async function triggerConflict(
   );
   expect(putResp.ok()).toBeTruthy();
 
-  // 5. Come back online. y-websocket reconnects; the server creates
+  // Come back online. y-websocket reconnects; the server creates
   //    Room R2 from the modified file. The browser's YDoc still has the
   //    edit referencing source Text at its R1 clock position. The stale
   //    parent reference now points to a non-Text Yjs item.
