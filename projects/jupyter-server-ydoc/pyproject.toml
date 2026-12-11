@@ -29,7 +29,7 @@ authors = [
 ]
 dependencies = [
     "jupyter_client>=8",
-    "nbformat>=5",
+    "nbformat>=5.9.1",
     "jupyter_server>=2.19.0,<3.0.0",
     "jupyter_ydoc >=4.1.1,<5.0.0",
     "pycrdt>=0.14.10",

@@ -108,7 +108,7 @@ class NotebookExecution:
         reply = None
         try:
             self._update_cell(cell_id, self._start_cell)
-            msg_id = client.execute(source, allow_stdin=False)
+            msg_id = await ensure_async(client.execute(source, allow_stdin=False))
             async with asyncio.TaskGroup() as tasks:
                 tasks.create_task(self._read_outputs(client, msg_id, cell_id))
                 reply = await self._read_reply(client, msg_id)
