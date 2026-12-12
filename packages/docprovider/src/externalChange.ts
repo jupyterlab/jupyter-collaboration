@@ -80,9 +80,11 @@ export class ExternalChangeHandler implements IDisposable {
         if (this.isDisposed || this._externalChange !== status) {
           return;
         }
-        this._showNotice();
         if (!change.reason && this._options.autoReload?.()) {
           await this._run('load');
+        }
+        if (!this.isDisposed && this._externalChange === status) {
+          this._showNotice();
         }
       })
       .catch(console.error);

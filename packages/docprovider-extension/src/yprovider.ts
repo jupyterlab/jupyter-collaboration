@@ -22,6 +22,12 @@ import { MainAreaWidget, ToolbarButton } from '@jupyterlab/apputils';
 import { saveIcon, undoIcon } from '@jupyterlab/ui-components';
 import { CodeEditor, IEditorServices } from '@jupyterlab/codeeditor';
 import { IDocumentManager } from '@jupyterlab/docmanager';
+import type {
+  DocumentRegistry,
+  IDocumentWidget
+} from '@jupyterlab/docregistry';
+import { FileEditor } from '@jupyterlab/fileeditor';
+import { Notebook } from '@jupyterlab/notebook';
 import { IRenderMimeRegistry } from '@jupyterlab/rendermime';
 import { Contents } from '@jupyterlab/services';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
@@ -156,13 +162,44 @@ class WebSocketDocumentProviderFactory implements IDocumentProviderFactory {
         if (!view) {
           return;
         }
-        // Keep the replacement at this tab's position. Dispose this client's
-        // context before opening the same path, so it cannot reuse the old room.
+        const context = this._docManager.contextForWidget(view);
+        const samePath = context?.path === this._contents.normalize(newPath);
+        const restoreView =
+          samePath && view instanceof MainAreaWidget
+            ? captureViewState(view.content)
+            : undefined;
+        const restoreReplacementView = async (replacement: IDocumentWidget) => {
+          if (replacement instanceof MainAreaWidget) {
+            await replacement.revealed;
+          }
+          if (!replacement.isDisposed) {
+            restoreView?.(replacement.content);
+          }
+        };
+        const docManager: WebSocketDocumentProviderFactory.IReplaceDocumentManager =
+          this._docManager;
+        if (samePath && docManager.replaceDocument) {
+          const replacement = await docManager.replaceDocument(view, {
+            // The user may switch tabs while the new room is loading.
+            get activate() {
+              return shell.currentWidget === view;
+            }
+          });
+          await restoreReplacementView(replacement);
+          return;
+        }
+        // When JupyterLab lacks replaceDocument(), dispose the old context
+        // before reopening the same path to avoid reusing the old room.
+        // The placeholder preserves the tab position for this fallback and Save As.
         const placeholder = new Widget();
         placeholder.id = `jp-external-change-${UUID.uuid4()}`;
         placeholder.title.label = view.title.label;
-        shell.add(placeholder, 'main', { mode: 'tab-before', ref: view.id });
-        const context = this._docManager.contextForWidget(view);
+        const activate = current === view;
+        shell.add(placeholder, 'main', {
+          mode: 'tab-before',
+          ref: view.id,
+          activate: false
+        });
         context?.dispose();
         views.forEach(widget => widget.dispose());
         try {
@@ -170,12 +207,13 @@ class WebSocketDocumentProviderFactory implements IDocumentProviderFactory {
             newPath,
             options.contentType === 'notebook' ? 'Notebook' : 'Editor',
             undefined,
-            { mode: 'tab-after', ref: placeholder.id }
+            { mode: 'tab-after', ref: placeholder.id, activate }
           );
           if (!replacement) {
             throw new Error(this._trans.__('Could not open %1', newPath));
           }
           await replacement.context.ready;
+          await restoreReplacementView(replacement);
         } finally {
           placeholder.dispose();
         }
@@ -200,7 +238,54 @@ class WebSocketDocumentProviderFactory implements IDocumentProviderFactory {
   private _rendermime: IRenderMimeRegistry;
 }
 
+/** Capture the view before its context and shared model are disposed. */
+function captureViewState(
+  content: Widget
+): ((replacement: Widget) => void) | undefined {
+  if (content instanceof Notebook) {
+    const activeIndex = content.activeCellIndex;
+    const activeId = content.activeCell?.model.id;
+    const scrollTop = content.outerNode.scrollTop;
+    return replacement => {
+      if (replacement instanceof Notebook && replacement.widgets.length) {
+        const index = replacement.widgets.findIndex(
+          cell => cell.model.id === activeId
+        );
+        replacement.activeCellIndex =
+          index >= 0
+            ? index
+            : Math.min(
+                Math.max(0, activeIndex),
+                replacement.widgets.length - 1
+              );
+        replacement.scrollTo(scrollTop);
+      }
+    };
+  }
+  if (content instanceof FileEditor) {
+    const cursor = content.editor.getCursorPosition();
+    return replacement => {
+      if (replacement instanceof FileEditor) {
+        const editor = replacement.editor;
+        const line = Math.max(0, Math.min(cursor.line, editor.lineCount - 1));
+        const column = Math.min(
+          cursor.column,
+          editor.getLine(line)?.length ?? 0
+        );
+        editor.setCursorPosition({ line, column });
+      }
+    };
+  }
+}
+
 namespace WebSocketDocumentProviderFactory {
+  export type IReplaceDocumentManager = IDocumentManager & {
+    replaceDocument?: (
+      widget: Widget,
+      options?: DocumentRegistry.IOpenOptions
+    ) => Promise<IDocumentWidget>;
+  };
+
   export interface IOptions {
     settings: ISettingRegistry.ISettings | null;
     translator: TranslationBundle;

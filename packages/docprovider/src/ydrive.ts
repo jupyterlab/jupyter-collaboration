@@ -98,7 +98,12 @@ export class RtcContentProvider implements IContentProvider {
   ): Promise<Contents.IModel> {
     if (options && options.format && options.type) {
       const key = `${options.format}:${options.type}:${localPath}`;
-      const provider = this._providers.get(key);
+      // A fresh context for the same path must wait for its own room.
+      const providers = this._providersByKey.get(key);
+      const provider =
+        options.content === false
+          ? this._providers.get(key)
+          : providers?.[providers.length - 1];
 
       if (provider) {
         // The default jupyter-server REST content provider would ask
@@ -185,6 +190,37 @@ export class RtcContentProvider implements IContentProvider {
     return this._providerFileChanged;
   }
 
+  private _addProvider(
+    key: string,
+    provider: IDocumentProvider & IForkProvider
+  ): void {
+    const providers = this._providersByKey.get(key);
+    if (providers) {
+      providers.push(provider);
+      return;
+    }
+    this._providersByKey.set(key, [provider]);
+    this._providers.set(key, provider);
+  }
+
+  private _removeProvider(
+    key: string,
+    provider: IDocumentProvider & IForkProvider
+  ): void {
+    const providers = this._providersByKey.get(key);
+    const index = providers?.indexOf(provider) ?? -1;
+    if (!providers || index === -1) {
+      return;
+    }
+    providers.splice(index, 1);
+    if (providers.length) {
+      this._providers.set(key, providers[0]);
+    } else {
+      this._providersByKey.delete(key);
+      this._providers.delete(key);
+    }
+  }
+
   private _onCreate = (
     options: Contents.ISharedFactoryOptions,
     sharedModel: YDocument<DocumentChange>
@@ -253,7 +289,7 @@ export class RtcContentProvider implements IContentProvider {
 
       let path = options.path;
       let key = `${options.format}:${options.contentType}:${path}`;
-      this._providers.set(key, provider);
+      this._addProvider(key, provider);
 
       const handlePathChange = (
         pathChange: StateChange<string | undefined>
@@ -282,8 +318,7 @@ export class RtcContentProvider implements IContentProvider {
         const newKey = `${options.format}:${options.contentType}:${newPath}`;
 
         // Check if the provider is still registered (it may have been disposed if document was closed)
-        const provider = this._providers.get(oldKey);
-        if (!provider) {
+        if (!this._providersByKey.get(oldKey)?.includes(provider)) {
           console.warn(
             `Could not find a provider to update after rename ${oldKey}, ${newKey}`
           );
@@ -291,8 +326,8 @@ export class RtcContentProvider implements IContentProvider {
         }
 
         // Re-register the provider under the new key
-        this._providers.set(newKey, provider);
-        this._providers.delete(oldKey);
+        this._addProvider(newKey, provider);
+        this._removeProvider(oldKey, provider);
 
         // Update the provider key so that it can be disposed correctly when shared document closes
         key = newKey;
@@ -302,9 +337,13 @@ export class RtcContentProvider implements IContentProvider {
         const state = this._globalAwareness?.getLocalState() || {};
         const documents: string[] = state.documents || [];
         const oldPathIndex = documents.indexOf(oldPath);
-        if (documents.includes(oldPath) && !documents.includes(newPath)) {
-          documents.splice(oldPathIndex, 1);
-          documents.push(newPath);
+        if (oldPathIndex !== -1) {
+          if (!this._providers.has(oldKey)) {
+            documents.splice(oldPathIndex, 1);
+          }
+          if (!documents.includes(newPath)) {
+            documents.push(newPath);
+          }
           this._globalAwareness?.setLocalStateField('documents', documents);
         }
 
@@ -364,7 +403,7 @@ export class RtcContentProvider implements IContentProvider {
         const hashChanges = change.stateChange.filter(
           change => change.name === 'hash'
         );
-        if (hashChanges.length === 0) {
+        if (hashChanges.length === 0 || this._providers.get(key) !== provider) {
           return;
         }
         if (hashChanges.length > 1) {
@@ -381,6 +420,9 @@ export class RtcContentProvider implements IContentProvider {
         // the state accessor may still expose the old path even though the
         // path state change above has already been processed.
         const model = await this.get(path, { content: false });
+        if (this._providers.get(key) !== provider) {
+          return;
+        }
 
         this._providerFileChanged.emit({
           type: 'save',
@@ -392,17 +434,14 @@ export class RtcContentProvider implements IContentProvider {
       });
 
       sharedModel.disposed.connect(() => {
-        const provider = this._providers.get(key);
-        if (provider) {
-          provider.dispose();
-          this._providers.delete(key);
-        }
+        this._removeProvider(key, provider);
+        provider.dispose();
 
         // Remove the document path from the list of opened ones for this user.
         const state = this._globalAwareness?.getLocalState() || {};
         const documents: string[] = state.documents || [];
         const index = documents.indexOf(path);
-        if (index > -1) {
+        if (index > -1 && !this._providers.has(key)) {
           documents.splice(index, 1);
         }
         this._globalAwareness?.setLocalStateField('documents', documents);
@@ -424,6 +463,11 @@ export class RtcContentProvider implements IContentProvider {
   private _trans: TranslationBundle;
   private _globalAwareness: Awareness | null;
   private _providers: Map<string, IDocumentProvider & IForkProvider>;
+  // Keep saves and fork commands on the original provider until its view closes.
+  private _providersByKey = new Map<
+    string,
+    (IDocumentProvider & IForkProvider)[]
+  >();
   // This is for emitting signals to be proxied to `Drive.fileChanged`
   private _providerFileChanged = new Signal<this, Contents.IChangedArgs>(this);
   // This is for listening to `Drive.fileChanged` signal
