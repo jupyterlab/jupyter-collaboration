@@ -44,7 +44,7 @@ Issues = "https://github.com/jupyterlab/jupyter-collaboration/issues/new/choose"
 path = "jupyter_collaboration_ui/_version.py"
 
 [tool.hatch.build.targets.sdist]
-artifacts = ["jupyter_collaboration_ui/labextension"]
+artifacts = ["jupyter_collaboration_ui/labextension", "!*.orig"]
 exclude = ["/.github", "/binder", "node_modules"]
 
 [tool.hatch.build.targets.sdist.force-include]
