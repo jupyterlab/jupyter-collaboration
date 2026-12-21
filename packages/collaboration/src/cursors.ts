@@ -138,11 +138,24 @@ const remoteSelectionsAnnotation = Annotation.define();
 const FLAG_IDLE_MS = 2000;
 
 /**
+ * How many collaborator flags stack at one position before folding into "+N".
+ */
+const MAX_STACKED_FLAGS = 4;
+
+/**
+ * Horizontal distance between flags stacked at one position, in pixels.
+ */
+const STACKED_FLAG_SPACING = 18;
+
+/**
  * CodeMirror matches tooltips by `create` identity, so keep one per client.
  */
 type Collaborator = {
   at: number;
+  stack: number;
+  overflow: Collaborator[];
   user?: User.IIdentity;
+  compact?: boolean;
   create?: () => TooltipView;
 };
 
@@ -156,7 +169,7 @@ function collaborator(awareness: Awareness, clientID: number): Collaborator {
   }
   let entry = byClient.get(clientID);
   if (!entry) {
-    entry = { at: 0 };
+    entry = { at: 0, stack: 0, overflow: [] };
     byClient.set(clientID, entry);
   }
   return entry;
@@ -241,19 +254,60 @@ function renderPill(dom: HTMLElement, user: User.IIdentity | undefined): void {
   dom.append(avatar, name);
 }
 
+function renderOverflow(dom: HTMLElement, crowd: Collaborator[]): void {
+  dom.replaceChildren();
+  dom.style.borderColor = '';
+
+  const count = document.createElement('div');
+  count.className = 'jp-remote-userFlag-avatar';
+  count.textContent = `+${crowd.length}`;
+
+  const list = document.createElement('div');
+  list.className = 'jp-remote-userFlag-list';
+  list.style.width = `${crowd.length * STACKED_FLAG_SPACING + 4}px`;
+  crowd.forEach((other, i) => {
+    const pill = collaboratorPill(other.user);
+    pill.classList.add('jp-mod-compact');
+    pill.style.left = `${i * STACKED_FLAG_SPACING}px`;
+    list.appendChild(pill);
+  });
+  dom.append(count, list);
+}
+
 function drawFlag(awareness: Awareness, clientID: number): TooltipView {
   const entry = collaborator(awareness, clientID);
   const dom = collaboratorPill(entry.user);
-  let shown = entry.user;
+  const content = () =>
+    JSON.stringify(
+      entry.overflow.length > 0
+        ? entry.overflow.map(other => other.user)
+        : entry.user
+    );
+  let shown = JSON.stringify(entry.user);
   const sync = () => {
-    if (!JSONExt.deepEqual({ ...shown } as any, { ...entry.user } as any)) {
-      shown = entry.user;
-      renderPill(dom, shown);
+    if (shown !== content()) {
+      shown = content();
+      if (entry.overflow.length > 0) {
+        renderOverflow(dom, entry.overflow);
+      } else {
+        renderPill(dom, entry.user);
+      }
     }
+    dom.classList.toggle('jp-mod-overflow', entry.overflow.length > 0);
     dom.classList.toggle('jp-mod-idle', !isFlagVisible(awareness, clientID));
+    dom.classList.toggle('jp-mod-compact', !!entry.compact);
   };
   sync();
-  return { dom, update: sync };
+  return {
+    dom,
+    update: sync,
+    get overlap() {
+      return entry.compact;
+    },
+    get offset() {
+      return { x: entry.stack * STACKED_FLAG_SPACING, y: 0 };
+    }
+  };
 }
 
 function flagCreator(
@@ -270,7 +324,9 @@ function collaboratorFlags(state: EditorState): readonly Tooltip[] {
   if (!ydoc) {
     return [];
   }
-  const flags: Tooltip[] = [];
+  const flags = new Map<Collaborator, Tooltip>();
+  const activeByLine = new Map<number, Collaborator[]>();
+  const activeAtPos = new Map<number, Collaborator[]>();
   awareness.getStates().forEach((remote: IAwarenessState, clientID) => {
     if (clientID === awareness.doc.clientID) {
       return;
@@ -283,14 +339,35 @@ function collaboratorFlags(state: EditorState): readonly Tooltip[] {
     if (head?.type !== ytext) {
       return;
     }
-    collaborator(awareness, clientID).user = remote.user;
-    flags.push({
-      pos: Math.min(head.index, state.doc.length),
+    const pos = Math.min(head.index, state.doc.length);
+    const entry = collaborator(awareness, clientID);
+    entry.user = remote.user;
+    if (isFlagVisible(awareness, clientID)) {
+      const line = state.doc.lineAt(pos).number;
+      activeByLine.set(line, [...(activeByLine.get(line) ?? []), entry]);
+      activeAtPos.set(pos, [...(activeAtPos.get(pos) ?? []), entry]);
+    }
+    flags.set(entry, {
+      pos,
       above: true,
       create: flagCreator(awareness, clientID)
     });
   });
-  return flags;
+  for (const onLine of activeByLine.values()) {
+    onLine.forEach(entry => (entry.compact = onLine.length > 1));
+  }
+  for (const atPos of activeAtPos.values()) {
+    const folded = atPos.length > MAX_STACKED_FLAGS;
+    atPos.forEach((entry, i) => {
+      entry.stack = Math.min(i, MAX_STACKED_FLAGS - 1);
+      entry.overflow =
+        folded && i === MAX_STACKED_FLAGS - 1 ? atPos.slice(i) : [];
+      if (folded && i >= MAX_STACKED_FLAGS) {
+        flags.delete(entry);
+      }
+    });
+  }
+  return [...flags.values()];
 }
 
 /**

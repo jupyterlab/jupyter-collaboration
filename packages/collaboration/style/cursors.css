@@ -21,7 +21,12 @@
   pointer-events: none;
   user-select: none;
   opacity: 1;
-  transition: opacity 300ms ease;
+  /* stylelint-disable-next-line property-no-unknown */
+  interpolate-size: allow-keywords;
+  transition:
+    opacity 300ms ease,
+    padding 200ms cubic-bezier(0.2, 0, 0, 1),
+    gap 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .jp-remote-userFlag.jp-mod-idle {
@@ -51,4 +56,72 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition:
+    width 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 200ms ease;
+}
+
+.jp-remote-userFlag.jp-mod-overflow {
+  padding: 2px;
+  border-color: var(--jp-border-color1);
+}
+
+.jp-remote-userFlag.jp-mod-overflow > .jp-remote-userFlag-avatar {
+  background-color: var(--jp-layout-color3);
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-remote-userFlag.jp-mod-overflow:hover {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+.jp-remote-userFlag.jp-mod-overflow:hover > .jp-remote-userFlag-avatar {
+  visibility: hidden;
+}
+
+.jp-remote-userFlag-list {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: auto;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms;
+}
+
+.jp-remote-userFlag-list > .jp-remote-userFlag {
+  position: absolute;
+  top: 0;
+  width: max-content;
+}
+
+.jp-remote-userFlag.jp-mod-overflow:hover .jp-remote-userFlag-list {
+  visibility: visible;
+  opacity: 1;
+  transition: none;
+}
+
+.jp-remote-userFlag.jp-mod-compact:not(.jp-mod-idle) .jp-remote-userFlag-avatar {
+  pointer-events: auto;
+}
+
+.jp-remote-userFlag.jp-mod-compact:hover {
+  z-index: 501;
+}
+
+.jp-remote-userFlag.jp-mod-compact:not(:hover) {
+  padding: 2px;
+  gap: 0;
+  transition-delay: 0s, 100ms, 100ms;
+}
+
+.jp-remote-userFlag.jp-mod-compact:not(:hover) .jp-remote-userFlag-name {
+  width: 0;
+  opacity: 0;
+  transition-delay: 100ms;
 }
