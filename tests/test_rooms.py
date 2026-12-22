@@ -34,6 +34,23 @@ async def test_should_initialize_document_room_from_store(
     assert room._document.source == content
 
 
+async def test_should_store_all_updates_when_loaded_from_store(
+    rtc_create_SQLite_store, rtc_create_mock_document_room
+):
+    content = "test"
+    store = await rtc_create_SQLite_store("file", "test-id", content)
+    _, _, room = rtc_create_mock_document_room("test-id", "test.txt", content, store=store)
+
+    await room.initialize()
+    assert room._document.path == "test.txt"
+
+    doc = YUnicode()
+    await store.apply_updates(doc.ydoc)
+
+    # An empty update: the room has no change that is missing from the store
+    assert room.ydoc.get_update(doc.ydoc.get_state()) == b"\x00\x00"
+
+
 async def test_should_overwrite_the_store(rtc_create_SQLite_store, rtc_create_mock_document_room):
     id = "test-id"
     content = "test"

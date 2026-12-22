@@ -52,7 +52,6 @@ class DocumentRoom(YRoom):
         self._file_type: str = file_type
         self._file: FileLoader = file
         self._document = YDOCS.get(self._file_type, YFILE)(self.ydoc, self.awareness)
-        self._document.path = self._file.path
 
         self._logger = logger
         if behavior_on_external_change not in ("ask", "overwrite"):
@@ -166,6 +165,9 @@ class DocumentRoom(YRoom):
                     # the source file (no change history)
                     pass
 
+            state = self.ydoc.get_state()
+            self._document.path = self._file.path
+
             if not read_from_source:
                 # if YStore updates and source file are out-of-sync, resync updates with source
                 if await self._document.aget() != model["content"]:
@@ -217,6 +219,10 @@ class DocumentRoom(YRoom):
 
                 if self.ystore:
                     await self.ystore.encode_state_as_update(self.ydoc)
+            elif self.ystore:
+                # Updates are only recorded once the room is ready, so store the path
+                # change here. Without it, Yjs clients cannot apply the later changes.
+                await self.ystore.write(self.ydoc.get_update(state))
 
             self.ready = True
             self._emit(LogLevel.INFO, "initialize", "Room initialized")
